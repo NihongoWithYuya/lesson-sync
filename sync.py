@@ -47,7 +47,7 @@ JST = timezone(timedelta(hours=9))
 # ローカル実行時は .env ファイルから環境変数を読み込む（無ければ何もしない）
 try:
     from dotenv import load_dotenv
-    load_dotenv()
+    load_dotenv(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env"))
 except ImportError:
     pass
 
@@ -228,11 +228,16 @@ def find_new_external_events(service, calendar_id):
             continue  # 終日予定はレッスンではないのでスキップ
 
         # 目印を付ける（このスクリプトの2回目以降の実行で再通知されなくなる）
-        service.events().patch(
-            calendarId=calendar_id,
-            eventId=event["id"],
-            body={"extendedProperties": {"private": {"notified_by_lesson_sync": "1"}}},
-        ).execute()
+        # 権限不足で目印を付けられない場合は、重複通知を防ぐため通知せずスキップする
+        try:
+            service.events().patch(
+                calendarId=calendar_id,
+                eventId=event["id"],
+                body={"extendedProperties": {"private": {"notified_by_lesson_sync": "1"}}},
+            ).execute()
+        except Exception as error:
+            print(f"警告: カレンダー {calendar_id} に書き込めません（権限を「予定の変更」にしてください）: {error}")
+            continue
 
         # 直近2時間以内に作られた予定だけ通知する。
         # （初回実行時に、昔からある予定に大量通知しないための工夫）
@@ -317,7 +322,14 @@ def main():
             + "\n".join(f"・{s}" for s in deleted),
         )
 
-    reminders = find_new_external_events(service, calendar_id)
+    # メインカレンダーに加えて、追加の監視カレンダー（Preply スケジュール等）もチェック
+    watch_ids = [calendar_id]
+    extra = os.environ.get("EXTRA_WATCH_CALENDAR_IDS", "")
+    watch_ids += [c.strip() for c in extra.split(",") if c.strip()]
+
+    reminders = []
+    for watch_id in watch_ids:
+        reminders += find_new_external_events(service, watch_id)
     if reminders:
         lines = [
             f"・{event_time_label(e)}〜 {e.get('summary', '(タイトルなし)')}"
