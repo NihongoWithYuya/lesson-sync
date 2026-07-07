@@ -1,0 +1,9 @@
+# 秘密情報は絶対にGitHubへ上げない
+.env
+*.json
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/

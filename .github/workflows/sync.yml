@@ -1,0 +1,34 @@
+# italki → Googleカレンダー同期を15分おきに自動実行するワークフロー
+name: lesson-sync
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"   # 15分おき（混雑時は数分遅れることがあります）
+  workflow_dispatch:          # GitHubの画面から手動実行もできるようにする
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: コードを取得
+        uses: actions/checkout@v4
+
+      - name: Pythonをセットアップ
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: ライブラリをインストール
+        run: pip install -r requirements.txt
+
+      - name: 同期を実行
+        env:
+          ITALKI_ICAL_URL: ${{ secrets.ITALKI_ICAL_URL }}
+          GOOGLE_CALENDAR_ID: ${{ secrets.GOOGLE_CALENDAR_ID }}
+          GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+          GMAIL_ADDRESS: ${{ secrets.GMAIL_ADDRESS }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          NOTIFY_EMAIL: ${{ secrets.NOTIFY_EMAIL }}
+        run: python sync.py
