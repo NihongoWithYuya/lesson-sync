@@ -239,14 +239,9 @@ def find_new_external_events(service, calendar_id):
             print(f"警告: カレンダー {calendar_id} に書き込めません（権限を「予定の変更」にしてください）: {error}")
             continue
 
-        # 直近2時間以内に作られた予定だけ通知する。
-        # （初回実行時に、昔からある予定に大量通知しないための工夫）
-        created_str = event.get("created")
-        if created_str:
-            created_at = parse_iso(created_str)
-            if now - created_at > timedelta(hours=2):
-                continue
-
+        # 目印のない未来の予定はすべて通知する。
+        # （実行間隔が空いても取りこぼさないため。初回実行時の大量通知は
+        #   全予定に目印が付いた時点で解消済みなので、時間制限は設けない）
         reminders.append(event)
 
     return reminders
