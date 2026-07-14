@@ -300,14 +300,9 @@ def main():
     created, updated, deleted = sync_italki_to_google(service, calendar_id, lessons)
     print(f"作成: {len(created)}件 / 更新: {len(updated)}件 / 削除: {len(deleted)}件")
 
-    if created:
-        lines = [f"・{format_time(l['start'])}〜 {l['summary']}" for l in created]
-        send_email(
-            "【italki】新しい予約が入りました",
-            "italkiに新しい予約が入りました。\n"
-            "PreplyとCalendlyの枠は自動でブロック済みです。\n\n"
-            + "\n".join(lines),
-        )
+    # italkiの新規予約はPreply/Calendlyが自動でブロックするだけで、
+    # ユーザー側に対応が必要な操作はないためメール通知は送らない
+    # （実行ログには残る。作成: の件数はGitHub Actionsのログで確認可能）
 
     if deleted:
         send_email(
