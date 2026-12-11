@@ -1,30 +1,21 @@
 """
 italki → Googleカレンダー 高速同期スクリプト
 
-30分おきに実行され、以下を行います:
+15分おきに実行され、以下を行います:
   1. italkiのiCalフィードから今後のレッスン予約を取得
   2. Googleカレンダーに「予定あり」イベントとして反映
      （→ Preply / Calendly が自動でその時間の枠を閉じる）
   3. キャンセルされたレッスンはGoogleカレンダーからも削除（→ 枠が再開）
-  4. 新しい予約・キャンセルをGmailで通知
-  5. italki以外の新しい予定（Preply/Calendlyの予約）を見つけたら
-     「italkiの枠を手動で閉じてください」というリマインドを送信
 
 必要な環境変数（GitHub Secrets / ローカルは .env ファイル）:
   ITALKI_ICAL_URL              italkiのiCalフィードURL（秘密情報）
   GOOGLE_CALENDAR_ID           対象カレンダーのID（例: yuya.h0710@gmail.com）
   GOOGLE_SERVICE_ACCOUNT_JSON  サービスアカウントのJSONキーの中身
-  GMAIL_ADDRESS                通知の送信元Gmailアドレス
-  GMAIL_APP_PASSWORD           Gmailのアプリパスワード（16桁）
-  NOTIFY_EMAIL                 通知の宛先（省略時は GMAIL_ADDRESS と同じ）
 """
 
 import os
-import smtplib
 import sys
 from datetime import datetime, timedelta, timezone
-from email.mime.text import MIMEText
-from email.header import Header
 
 import requests
 from icalendar import Calendar
@@ -42,7 +33,6 @@ def parse_iso(text):
 
 SYNC_DAYS = 60          # 何日先までの予定を同期するか
 APP_TAG = "lesson-sync" # このスクリプトが作ったイベントの目印
-JST = timezone(timedelta(hours=9))
 
 # ローカル実行時は .env ファイルから環境変数を読み込む（無ければ何もしない）
 try:
@@ -204,86 +194,6 @@ def sync_italki_to_google(service, calendar_id, lessons):
 
 
 # ---------------------------------------------------------------
-# 4. italki以外の新しい予定を検知（→ italkiを手動で閉じるリマインド）
-# ---------------------------------------------------------------
-
-def find_new_external_events(service, calendar_id):
-    """Preply/Calendlyなどからの新しい予定を探し、リマインド対象を返す。
-
-    一度通知した予定には目印（notified_by_lesson_sync）を付けて、
-    同じ予定に二度通知しないようにする。
-    """
-    reminders = []
-    now = datetime.now(timezone.utc)
-
-    for event in list_events(service, calendar_id, only_ours=False):
-        private = event.get("extendedProperties", {}).get("private", {})
-        if private.get("app") == APP_TAG:
-            continue  # 自分が作ったitalkiイベントは対象外
-        if private.get("notified_by_lesson_sync"):
-            continue  # 通知済み
-        if event.get("transparency") == "transparent":
-            continue  # 「予定なし」扱いのイベントは枠を塞がないので対象外
-        if "date" in event.get("start", {}):
-            continue  # 終日予定はレッスンではないのでスキップ
-
-        # 目印を付ける（このスクリプトの2回目以降の実行で再通知されなくなる）
-        # 権限不足で目印を付けられない場合は、重複通知を防ぐため通知せずスキップする
-        try:
-            service.events().patch(
-                calendarId=calendar_id,
-                eventId=event["id"],
-                body={"extendedProperties": {"private": {"notified_by_lesson_sync": "1"}}},
-            ).execute()
-        except Exception as error:
-            print(f"警告: カレンダー {calendar_id} に書き込めません（権限を「予定の変更」にしてください）: {error}")
-            continue
-
-        # 目印のない未来の予定はすべて通知する。
-        # （実行間隔が空いても取りこぼさないため。初回実行時の大量通知は
-        #   全予定に目印が付いた時点で解消済みなので、時間制限は設けない）
-        reminders.append(event)
-
-    return reminders
-
-
-# ---------------------------------------------------------------
-# 5. メール通知
-# ---------------------------------------------------------------
-
-WEEKDAYS_JA = ["月", "火", "水", "木", "金", "土", "日"]
-
-
-def format_time(dt):
-    local = dt.astimezone(JST)
-    weekday = WEEKDAYS_JA[local.weekday()]
-    return local.strftime(f"%m月%d日({weekday}) %H:%M")
-
-
-def send_email(subject, body):
-    sender = env("GMAIL_ADDRESS")
-    password = env("GMAIL_APP_PASSWORD")
-    to = os.environ.get("NOTIFY_EMAIL") or sender
-
-    message = MIMEText(body, "plain", "utf-8")
-    message["Subject"] = Header(subject, "utf-8")
-    message["From"] = sender
-    message["To"] = to
-
-    with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=30) as server:
-        server.login(sender, password)
-        server.sendmail(sender, [to], message.as_string())
-    print(f"メール送信: {subject}")
-
-
-def event_time_label(event):
-    start = event.get("start", {}).get("dateTime")
-    if not start:
-        return "(時間不明)"
-    return format_time(parse_iso(start))
-
-
-# ---------------------------------------------------------------
 # メイン処理
 # ---------------------------------------------------------------
 
@@ -300,29 +210,9 @@ def main():
     created, updated, deleted = sync_italki_to_google(service, calendar_id, lessons)
     print(f"作成: {len(created)}件 / 更新: {len(updated)}件 / 削除: {len(deleted)}件")
 
-    # italkiの新規予約・キャンセルはPreply/Calendlyが自動で反映するだけで、
-    # ユーザー側に対応が必要な操作はないためメール通知は送らない
-    # （実行ログには残る。件数はGitHub Actionsのログで確認可能）
-
-    # メインカレンダーに加えて、追加の監視カレンダー（Preply スケジュール等）もチェック
-    watch_ids = [calendar_id]
-    extra = os.environ.get("EXTRA_WATCH_CALENDAR_IDS", "")
-    watch_ids += [c.strip() for c in extra.split(",") if c.strip()]
-
-    reminders = []
-    for watch_id in watch_ids:
-        reminders += find_new_external_events(service, watch_id)
-    if reminders:
-        lines = [
-            f"・{event_time_label(e)}〜 {e.get('summary', '(タイトルなし)')}"
-            for e in reminders
-        ]
-        send_email(
-            "【要対応】italkiの枠を手動で閉じてください",
-            "Preply/Calendlyなどから新しい予約が入りました。\n"
-            "italkiの同じ時間帯の枠を手動で閉じてください。\n\n"
-            + "\n".join(lines),
-        )
+    # メール通知は送らない（italkiの予約・キャンセルはPreply/Calendlyに自動反映され、
+    # Preply/Calendlyの予約はそれぞれの公式通知で把握できるため）。
+    # 件数はGitHub Actionsの実行ログで確認できる
 
     print("同期完了！")
 

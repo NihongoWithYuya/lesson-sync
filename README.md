@@ -6,12 +6,12 @@ Preply / italki / Calendly の予約を **Googleカレンダーをハブ（中�
 ```
 Preply予約 ──(公式連携)──→ ┌──────────────┐ ──(公式機能)──→ Preplyの枠が閉じる
 Calendly予約 ─(公式連携)──→ │ Googleカレンダー │ ──(公式機能)──→ Calendlyの枠が閉じる
-italki予約 ──(このスクリプト)→ └──────────────┘ ──(メール通知)──→ italkiは手動で閉じる
+italki予約 ──(このスクリプト)→ └──────────────┘ ──(手動)────────→ italkiは手動で閉じる
 ```
 
 - **Preply ⇔ Calendly**: 設定だけで完全自動（ステップ1・2）
-- **italki → Preply/Calendly**: このスクリプトが30分おきに同期して自動ブロック（ステップ3〜6）
-- **Preply/Calendly → italki**: italkiには公式の方法がないため、メール通知を見て手動で閉じる
+- **italki → Preply/Calendly**: このスクリプトが15分おきに同期して自動ブロック（ステップ3〜5）
+- **Preply/Calendly → italki**: italkiには公式の方法がないため、Preply/Calendlyの予約通知を見て手動で閉じる（このスクリプトからはメールを送らない）
 
 ---
 
@@ -58,16 +58,7 @@ PreplyとCalendlyの予約ページでその時間が選べなくなっていれ
 7. **Googleカレンダー**（calendar.google.com）を開く → 対象カレンダーの **設定と共有** →
    **特定のユーザーとの共有** → 6のメールアドレスを追加 → 権限は **「予定の変更」** を選ぶ
 
-## ステップ5: Gmailのアプリパスワードを発行（約5分）
-
-通知メールを送るための専用パスワードです。
-
-1. https://myaccount.google.com/security で **2段階認証プロセス** をON（まだの場合）
-2. https://myaccount.google.com/apppasswords を開く
-3. アプリ名に `lesson-sync` と入力して作成
-4. 表示される **16桁のパスワード** をコピー（スペースは除く）
-
-## ステップ6: 動作テスト（ローカル）
+## ステップ5: 動作テスト（ローカル）
 
 ターミナルでこのフォルダに移動して:
 
@@ -81,7 +72,7 @@ pip install -r requirements.txt
 
 # 設定ファイルを作る
 cp .env.example .env
-# → .env をエディタで開いて、ステップ3〜5で取得した値を入力
+# → .env をエディタで開いて、ステップ3〜4で取得した値を入力
 #    GOOGLE_SERVICE_ACCOUNT_JSON にはJSONファイルの中身を丸ごと1行で貼り付け
 
 # 実行！
@@ -90,7 +81,7 @@ python sync.py
 
 「同期完了！」と表示され、Googleカレンダーにitalkiのレッスンが現れれば成功です。
 
-## ステップ7: GitHubで自動実行（約10分）
+## ステップ6: GitHubで自動実行（約10分）
 
 1. https://github.com/ でアカウント作成（未取得の場合）
 2. **New repository** → 名前 `lesson-sync` → **Private（非公開）** を必ず選択 → 作成
@@ -108,8 +99,6 @@ python sync.py
    - `ITALKI_ICAL_URL`
    - `GOOGLE_CALENDAR_ID`
    - `GOOGLE_SERVICE_ACCOUNT_JSON`（JSONの中身を丸ごと貼り付け）
-   - `GMAIL_ADDRESS`
-   - `GMAIL_APP_PASSWORD`
 5. リポジトリの **Actions** タブ → 「lesson-sync」→ **Run workflow** で手動実行してテスト
 6. 緑のチェックが付けば完了！あとは30分おきに自動で動き続けます
 
@@ -119,7 +108,7 @@ python sync.py
 
 | 起きたこと | あなたがすること |
 |---|---|
-| Preply / Calendlyに予約が入った | メール通知が来たら **italkiの同時間帯だけ手動で閉じる**（他は自動） |
+| Preply / Calendlyに予約が入った | Preply/Calendlyの予約通知を見て **italkiの同時間帯だけ手動で閉じる**（他は自動。このスクリプトからのメールはなし） |
 | italkiに予約が入った | 何もしなくてOK（他2つが自動で閉じる。対応不要なのでメール通知はしない）|
 | italkiのレッスンがキャンセルされた | 何もしなくてOK（枠は自動で再開。対応不要なのでメール通知はしない）|
 

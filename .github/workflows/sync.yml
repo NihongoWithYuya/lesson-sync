@@ -31,8 +31,4 @@ jobs:
           ITALKI_ICAL_URL: ${{ secrets.ITALKI_ICAL_URL }}
           GOOGLE_CALENDAR_ID: ${{ secrets.GOOGLE_CALENDAR_ID }}
           GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
-          GMAIL_ADDRESS: ${{ secrets.GMAIL_ADDRESS }}
-          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
-          NOTIFY_EMAIL: ${{ secrets.NOTIFY_EMAIL }}
-          EXTRA_WATCH_CALENDAR_IDS: ${{ secrets.EXTRA_WATCH_CALENDAR_IDS }}
         run: python sync.py
